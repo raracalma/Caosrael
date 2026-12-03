@@ -24,7 +24,7 @@ concluído.
 - criação de grupos com nome e participantes;
 - estado online e último acesso;
 - layout adaptado para desktop e celular;
-- base de demonstração criada automaticamente no primeiro uso.
+- base de demonstração criada automaticamente no primeiro uso local; em produção, a criação exige opt-in explícito.
 
 ## Requisitos
 
@@ -47,7 +47,7 @@ pasta `data/` e execute `npm run dev` novamente.
 
 ## Testar com duas pessoas
 
-Na primeira execução, estas contas são criadas:
+Na primeira execução local (fora de produção), estas contas são criadas:
 
 | Nome | Senha |
 | --- | --- |
@@ -216,7 +216,10 @@ Variáveis opcionais:
 | `SESSION_SECRET` | segredo aleatório salvo no diretório de dados | recomendado para assinatura estável da sessão |
 | `DATA_DIR` | `./data` | diretório dos bancos SQLite |
 | `COOKIE_SECURE` | `true` em produção | use `false` apenas em HTTP local |
-| `DISABLE_DEMO_SEED` | `false` | desativa a criação das contas e conversas demo |
+| `ENABLE_DEMO_SEED` | `false` em produção; `true` fora dela | permite explicitamente criar contas e conversas demo em produção (somente com o valor `true`) |
+| `DISABLE_DEMO_SEED` | `false` | impede a criação das contas e conversas demo em qualquer ambiente |
+
+Em produção, o seed demo fica desativado por padrão; só defina `ENABLE_DEMO_SEED=true` se quiser intencionalmente criar a demonstração em uma base vazia. O seed não apaga nem altera contas/dados existentes. Em desenvolvimento local ele continua habilitado por padrão.
 
 No Railway, use `DATA_DIR=/data`, `HOST=0.0.0.0` e, de preferência, um
 `SESSION_SECRET` longo e aleatório. Não crie uma variável `PORT`: o Railway
