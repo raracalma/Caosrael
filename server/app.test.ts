@@ -62,6 +62,34 @@ async function register(displayName: string) {
   };
 }
 
+async function connectSocket(cookie: string) {
+  const socket = io(baseUrl, {
+    extraHeaders: { Cookie: cookie },
+    forceNew: true,
+    transports: ["websocket"],
+  });
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const timeout = setTimeout(
+        () => reject(new Error("Socket não conectou.")),
+        5_000,
+      );
+      socket.once("connect", () => {
+        clearTimeout(timeout);
+        resolve();
+      });
+      socket.once("connect_error", (error) => {
+        clearTimeout(timeout);
+        reject(error);
+      });
+    });
+  } catch (error) {
+    socket.disconnect();
+    throw error;
+  }
+  return socket;
+}
+
 beforeAll(async () => {
   const legacyDb = new Database(path.join(dataDirectory, "caoschat.sqlite"));
   legacyDb.exec(`
@@ -507,5 +535,82 @@ describe("fluxo principal do CaosChat", () => {
 
     anaSocket.disconnect();
     biaSocket.disconnect();
+  });
+});
+
+describe("controles de autenticação", () => {
+  it("desconecta somente os sockets da sessão que fez logout", async () => {
+    const firstSession = await register("Logout Teste");
+    const secondLogin = await jsonRequest("/api/auth/login", {
+      method: "POST",
+      body: JSON.stringify({
+        displayName: "Logout Teste",
+        password: "senha123",
+      }),
+    });
+    expect(secondLogin.response.status).toBe(200);
+    const secondCookie = secondLogin.response.headers
+      .get("set-cookie")
+      ?.split(";")[0];
+    expect(secondCookie).toBeTruthy();
+    expect(secondCookie).not.toBe(firstSession.cookie);
+
+    const firstSocket = await connectSocket(firstSession.cookie);
+    const secondSocket = await connectSocket(secondCookie!);
+    try {
+      const disconnected = new Promise<string>((resolve, reject) => {
+        const timeout = setTimeout(
+          () => reject(new Error("Socket não foi revogado.")),
+          5_000,
+        );
+        firstSocket.once("disconnect", (reason) => {
+          clearTimeout(timeout);
+          resolve(reason);
+        });
+      });
+      const logout = await jsonRequest(
+        "/api/auth/logout",
+        { method: "POST" },
+        firstSession.cookie,
+      );
+      expect(logout.response.status).toBe(204);
+      await expect(disconnected).resolves.toBe("io server disconnect");
+      expect(firstSocket.connected).toBe(false);
+      expect(secondSocket.connected).toBe(true);
+      expect(
+        (await jsonRequest("/api/auth/me", {}, firstSession.cookie)).response.status,
+      ).toBe(401);
+      expect(
+        (await jsonRequest("/api/auth/me", {}, secondCookie!)).response.status,
+      ).toBe(200);
+    } finally {
+      firstSocket.disconnect();
+      secondSocket.disconnect();
+    }
+  });
+
+  it("limita falhas de login e permite a resposta 429 com Retry-After", async () => {
+    await register("Limite Login");
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const failed = await jsonRequest("/api/auth/login", {
+        method: "POST",
+        body: JSON.stringify({
+          displayName: "Limite Login",
+          password: "errada!",
+        }),
+      });
+      expect(failed.response.status).toBe(401);
+    }
+
+    const limited = await jsonRequest("/api/auth/login", {
+      method: "POST",
+      body: JSON.stringify({
+        displayName: "Limite Login",
+        password: "senha123",
+      }),
+    });
+    expect(limited.response.status).toBe(429);
+    expect(Number(limited.response.headers.get("retry-after"))).toBeGreaterThan(0);
+    expect(JSON.stringify(limited.data)).not.toContain("senha123");
   });
 });

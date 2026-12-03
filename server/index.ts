@@ -10,6 +10,7 @@ import { PresenceRegistry } from "./presence.js";
 import { type PresenceState } from "./presence-types.js";
 import { parsePort, resolveSessionSecret } from "./runtime.js";
 import { SQLiteSessionStore } from "./session-store.js";
+import { LoginAttemptLimiter } from "./login-limiter.js";
 import {
   addChannelMembers,
   authenticate,
@@ -104,6 +105,7 @@ app.use(
 app.use(sessionMiddleware);
 
 const presenceRegistry = new PresenceRegistry();
+const loginAttemptLimiter = new LoginAttemptLimiter();
 const presenceLookup = () => presenceRegistry.toLookup();
 const mediaUpload = multer({
   storage: multer.memoryStorage(),
@@ -206,26 +208,43 @@ app.post("/api/auth/register", (req, res) => {
 });
 
 app.post("/api/auth/login", (req, res) => {
+  const ipAddress = req.ip ?? req.socket.remoteAddress ?? "unknown";
+  const displayName =
+    typeof req.body?.displayName === "string" ? req.body.displayName : "";
+  const limit = loginAttemptLimiter.check(ipAddress, displayName);
+  if (limit.limited) {
+    res.setHeader("Retry-After", String(limit.retryAfterSeconds));
+    res.status(429).json({
+      error: "Muitas tentativas de login. Aguarde antes de tentar novamente.",
+    });
+    return;
+  }
+
   const parsed = credentialsSchema.safeParse(req.body);
   if (!parsed.success) {
+    loginAttemptLimiter.recordFailure(ipAddress, displayName);
     res.status(400).json({ error: "Confira o nome e a senha." });
     return;
   }
   const user = authenticate(parsed.data.displayName, parsed.data.password);
   if (!user) {
+    loginAttemptLimiter.recordFailure(ipAddress, parsed.data.displayName);
     res.status(401).json({ error: "Nome ou senha incorretos." });
     return;
   }
+  loginAttemptLimiter.clearNameFailures(ipAddress, parsed.data.displayName);
   req.session.userId = user.id;
   res.json({ user });
 });
 
 app.post("/api/auth/logout", requireAuth, (req, res, next) => {
+  const sessionRoom = `session:${req.sessionID}`;
   req.session.destroy((error) => {
     if (error) {
       next(error);
       return;
     }
+    io.in(sessionRoom).disconnectSockets(true);
     res.clearCookie("connect.sid");
     res.status(204).end();
   });
@@ -597,14 +616,16 @@ io.engine.use(sessionMiddleware);
 io.on("connection", (socket) => {
   const request = socket.request as typeof socket.request & {
     session?: session.Session & Partial<session.SessionData>;
+    sessionID?: string;
   };
   const userId = request.session?.userId;
-  if (!userId || !findUserById(userId)) {
+  if (!userId || !request.sessionID || !findUserById(userId)) {
     socket.disconnect(true);
     return;
   }
 
   socket.join(`user:${userId}`);
+  socket.join(`session:${request.sessionID}`);
   presenceRegistry.connect(socket.id, userId);
   setLastSeen(userId);
   emitPresence(userId);

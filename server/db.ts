@@ -237,7 +237,15 @@ function insertMessage(
 }
 
 function seedDemoData() {
+  // Keep demo accounts convenient for local development, but require an
+  // explicit opt-in before inserting them into a production database.
   if (process.env.DISABLE_DEMO_SEED === "true") return;
+  if (
+    process.env.NODE_ENV === "production" &&
+    process.env.ENABLE_DEMO_SEED !== "true"
+  ) {
+    return;
+  }
 
   const existingUsers = db
     .prepare("SELECT COUNT(*) AS count FROM users")
