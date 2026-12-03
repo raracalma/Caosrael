@@ -20,6 +20,7 @@
     "file-type": "^22.0.2",
     "lucide-react": "^1.41.0",
     "multer": "^2.3.0",
+    "qrcode.react": "^4.2.0",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
     "socket.io": "^4.8.3",
@@ -43,5 +44,8 @@
     "typescript": "^7.0.2",
     "vite": "^8.2.2",
     "vitest": "^5.0.0"
+  },
+  "overrides": {
+    "ws": "^8.23.1"
   }
 }
