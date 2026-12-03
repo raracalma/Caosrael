@@ -293,27 +293,29 @@ function AuthScreen({
             </button>
           </form>
 
-          <div className="demo-access">
-            <span>Acesso rápido para demonstração</span>
-            <div>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void authenticate("login", "Ana Demo", "demo1234")}
-              >
-                Entrar como Ana
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() =>
-                  void authenticate("login", "Bruno Demo", "demo1234")
-                }
-              >
-                Entrar como Bruno
-              </button>
+          {import.meta.env.DEV && (
+            <div className="demo-access">
+              <span>Acesso rápido para demonstração</span>
+              <div>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void authenticate("login", "Ana Demo", "demo1234")}
+                >
+                  Entrar como Ana
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() =>
+                    void authenticate("login", "Bruno Demo", "demo1234")
+                  }
+                >
+                  Entrar como Bruno
+                </button>
+              </div>
             </div>
-          </div>
+          )}
         </div>
       </section>
     </main>
